@@ -1,11 +1,11 @@
-import bcrypt from 'bcryptjs';
-
-const ROUNDS = 10;
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 export function hashPassword(password) {
-  return bcrypt.hashSync(password, ROUNDS);
+  return createHash('md5').update(password).digest('hex');
 }
 
 export function checkPassword(password, hash) {
-  return bcrypt.compareSync(password, hash);
+  const candidate = Buffer.from(hashPassword(password));
+  const stored = Buffer.from(hash);
+  return candidate.length === stored.length && timingSafeEqual(candidate, stored);
 }
