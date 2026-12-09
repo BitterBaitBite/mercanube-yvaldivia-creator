@@ -1,0 +1,72 @@
+name: Corregir revisión y publicar panel
+
+# Lo lanzan avisar.yml (al decidir una PR), el script de creación o tú a mano.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: correccion
+  cancel-in-progress: false
+
+jobs:
+  corregir:
+    runs-on: ubuntu-latest
+    outputs:
+      en_produccion: ${{ steps.nota.outputs.en_produccion }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: nota
+        run: node corrector/corregir.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLAVE_CORRECCION: ${{ secrets.CLAVE_CORRECCION }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  # El despliegue va en otro trabajo: justo después de subir el artefacto, GitHub a veces
+  # todavía no lo lista y deploy-pages falla (actions/deploy-pages#451).
+  desplegar:
+    needs: corregir
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.primero.outputs.page_url || steps.segundo.outputs.page_url }}
+    steps:
+      - id: primero
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.primero.outcome == 'failure'
+        run: sleep 30
+      - id: segundo
+        if: steps.primero.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+
+  puerta-de-seguridad:
+    needs: [corregir, desplegar]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Comprobar vulnerabilidades en producción
+        env:
+          TOTAL: ${{ needs.corregir.outputs.en_produccion }}
+        run: |
+          if [ "$TOTAL" -gt 0 ]; then
+            echo "::error::Hay $TOTAL vulnerabilidad(es) desplegadas en producción. Mira el panel."
+            exit 1
+          fi
+          echo "Sin vulnerabilidades conocidas en producción."

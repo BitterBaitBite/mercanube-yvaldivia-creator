@@ -1,0 +1,21 @@
+name: Avisar de decisión
+
+# Al cerrar o fusionar una PR, lanza la corrección en la rama principal.
+# No se usa pull_request_target: GitHub lo bloquea por defecto en repos públicos.
+# Tampoco se corrige aquí: en una PR cerrada sin fusionar, GitHub Pages no admite el despliegue.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lanzar la corrección
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAMA: ${{ github.event.repository.default_branch }}
+        run: gh workflow run corregir.yml --repo "$GITHUB_REPOSITORY" --ref "$RAMA"
